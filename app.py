@@ -1,25 +1,44 @@
+
 from __future__ import annotations
 
 import hashlib
 import html
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
+
+# FAISS index is stored in the repository root.
+# Create the legacy path expected by the existing integration loader.
+FAISS_ROOT = ROOT / "faiss.index"
+FAISS_LEGACY_DIR = ROOT / "team_components" / "member3"
+FAISS_LEGACY_PATH = FAISS_LEGACY_DIR / "faiss.index"
+
+if FAISS_ROOT.is_file() and not FAISS_LEGACY_PATH.exists():
+    FAISS_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
+
+    try:
+        FAISS_LEGACY_PATH.symlink_to(FAISS_ROOT)
+    except (OSError, NotImplementedError):
+        shutil.copy2(FAISS_ROOT, FAISS_LEGACY_PATH)
+
 try:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env", override=False)
 except ImportError:
     pass
+
 try:
     for key, value in st.secrets.items():
         if isinstance(value, str):
             os.environ.setdefault(key, value)
 except Exception:
     pass
+
 from integration import (  # noqa: E402
     CombinedRetriever,
     process_uploaded_pdf,
@@ -30,22 +49,17 @@ from integration import (  # noqa: E402
 
 st.markdown("""
 <style>
-/* Dark alert and error messages */
 [data-testid="stAlert"] {
     background: #171920 !important;
     border: 1px solid #343640 !important;
     border-radius: 14px !important;
     color: #FFFFFF !important;
 }
-
-/* Force readable text inside alerts */
 [data-testid="stAlert"] p,
 [data-testid="stAlert"] span,
 [data-testid="stAlert"] div {
     color: #F5F5F7 !important;
 }
-
-/* Error accent */
 [data-testid="stAlert"][kind="error"] {
     border-left: 3px solid #C8102E !important;
 }
@@ -75,7 +89,6 @@ st.markdown(
     html, body, [class*="css"] { font-family:'Manrope',sans-serif; }
     .stApp { background:radial-gradient(ellipse at 78% 0%,rgba(200,16,46,.12),transparent 32%),var(--bg); color:var(--text); }
     [data-testid="stHeader"] { background:rgba(9,10,14,.96); }
-    /* Keep Streamlit's bottom chat composer in the same dark theme. */
     [data-testid="stBottom"] { background:linear-gradient(180deg,rgba(9,10,14,0),#090a0e 24%) !important; }
     [data-testid="stBottom"] > div { background:#090a0e !important; }
     [data-testid="stChatInput"] { background:#171920 !important; border:1px solid rgba(255,255,255,.16) !important; border-radius:16px !important; }
@@ -139,7 +152,6 @@ st.markdown(
     [data-testid="stAlert"] [data-testid="stMarkdownContainer"], [data-testid="stAlert"] p { color:#f7f7f9 !important; }
     [data-testid="stAlert"] svg { color:#ff7188 !important; fill:currentColor !important; }
 
-    /* Keep chat replies and notices readable without changing the page layout. */
     [data-testid="stChatMessage"] {
       background:#171920 !important;
       background-color:#171920 !important;
@@ -175,8 +187,6 @@ st.markdown(
       border-color:rgba(255,255,255,.13) !important;
     }
 
-    /* Final override for Streamlit's fixed chat composer: theme every wrapper,
-       not only the textarea, so no white footer/container can show through. */
     [data-testid="stBottom"],
     [data-testid="stBottom"] > div,
     [data-testid="stBottomBlockContainer"],
@@ -220,7 +230,6 @@ st.markdown(
     }
     [data-testid="stChatInput"] button svg { fill:#ffffff !important; color:#ffffff !important; }
 
-    /* Sidebar connection status: explicit contrast avoids pale/blank alert cards. */
     .connection-card {
       background:linear-gradient(145deg,#191c24,#12141a) !important;
       border:1px solid rgba(255,255,255,.13) !important;
@@ -257,7 +266,6 @@ st.markdown(
 st.markdown(
     """
     <style>
-    /* Assistant answer cards: charcoal-to-burgundy gradient, with crisp white text. */
     [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]),
     [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {
       background:linear-gradient(118deg,#191b23 0%,#17151d 58%,#29131d 100%) !important;
@@ -272,7 +280,6 @@ st.markdown(
       -webkit-text-fill-color:#f7f7f9 !important;
     }
 
-    /* PDF uploader drop zone and uploaded-file row. */
     [data-testid="stFileUploader"] section,
     [data-testid="stFileUploader"] [data-testid="stFileUploaderDropzone"] {
       background:linear-gradient(135deg,#171920 0%,#191720 65%,#24131b 100%) !important;
@@ -304,8 +311,6 @@ st.markdown(
       color:#ffffff !important;
       fill:#ffffff !important;
     }
-    /* Streamlit versions differ in the markup used for the selected PDF row.
-       Cover the common file-item wrappers so the white chip never reappears. */
     [data-testid="stFileUploader"] [data-testid*="File"],
     [data-testid="stFileUploader"] [class*="uploadedFile"],
     [data-testid="stFileUploader"] li,
@@ -323,7 +328,6 @@ st.markdown(
       -webkit-text-fill-color:#f7f7f9 !important;
     }
 
-    /* Keep the browse button legible and coordinated with the dark interface. */
     [data-testid="stFileUploader"] section button {
       background:#292c36 !important;
       border:1px solid rgba(255,255,255,.16) !important;
@@ -416,6 +420,7 @@ def render_sources(sources, heading="Sources"):
 with st.sidebar:
     st.markdown('<div class="side-heading">Your library</div>', unsafe_allow_html=True)
     st.markdown("**Add PDF documents**")
+
     uploaded_files = st.file_uploader(
         "Choose one or more PDF files",
         type=["pdf"],
@@ -423,6 +428,7 @@ with st.sidebar:
         help="Text-based PDF pages can be indexed. Image-only pages require OCR and may not be searchable.",
         label_visibility="collapsed",
     )
+
     process_clicked = st.button(
         "＋  Process documents",
         type="primary",
@@ -435,50 +441,101 @@ with st.sidebar:
             with st.spinner("Preparing your documents…"):
                 base = get_base_retriever()
                 added_files, skipped_files, upload_errors = [], [], []
+
                 for uploaded_file in uploaded_files:
                     try:
                         raw = uploaded_file.getvalue()
-                        digest = hashlib.sha256(uploaded_file.name.encode("utf-8") + b"\0" + raw).hexdigest()
+                        digest = hashlib.sha256(
+                            uploaded_file.name.encode("utf-8") + b"\0" + raw
+                        ).hexdigest()
+
                         if digest in st.session_state.processed_uploads:
                             skipped_files.append(uploaded_file.name)
                             continue
+
                         pages, chunks = process_uploaded_pdf(uploaded_file.name, raw)
-                        page_report = pages[["page_number", "extraction_status", "quality_status"]].to_dict(orient="records") if not pages.empty else []
+
+                        page_report = (
+                            pages[["page_number", "extraction_status", "quality_status"]]
+                            .to_dict(orient="records")
+                            if not pages.empty else []
+                        )
+
                         st.session_state.upload_reports[digest] = page_report
-                        visual_pages = sum(1 for row in page_report if row["extraction_status"] == "skipped_visual_content")
-                        review_pages = sum(1 for row in page_report if row["quality_status"] == "needs_review")
+
+                        visual_pages = sum(
+                            1 for row in page_report
+                            if row["extraction_status"] == "skipped_visual_content"
+                        )
+                        review_pages = sum(
+                            1 for row in page_report
+                            if row["quality_status"] == "needs_review"
+                        )
+
                         if visual_pages:
-                            ocr_hint = "Enable OCR_ENABLED=true after installing Tesseract to attempt OCR." if os.getenv("OCR_ENABLED", "false").lower() not in {"1", "true", "yes"} else "Some scanned pages remained unreadable by OCR."
-                            st.warning(f"{uploaded_file.name}: {visual_pages} image-only page(s) could not be extracted as text. {ocr_hint}")
+                            ocr_hint = (
+                                "Enable OCR_ENABLED=true after installing Tesseract to attempt OCR."
+                                if os.getenv("OCR_ENABLED", "false").lower() not in {"1", "true", "yes"}
+                                else "Some scanned pages remained unreadable by OCR."
+                            )
+                            st.warning(
+                                f"{uploaded_file.name}: {visual_pages} image-only page(s) "
+                                f"could not be extracted as text. {ocr_hint}"
+                            )
+
                         if review_pages:
-                            st.warning(f"{uploaded_file.name}: {review_pages} page(s) were marked needs_review by Member 1's extraction checks.")
+                            st.warning(
+                                f"{uploaded_file.name}: {review_pages} page(s) were marked "
+                                "needs_review by Member 1's extraction checks."
+                            )
+
                         if not chunks:
                             st.session_state.processed_uploads[digest] = uploaded_file.name
                             st.warning(f"No searchable text was found in {uploaded_file.name}.")
                             continue
+
                         vectors = embed_chunks(chunks, base.model)
                         st.session_state.uploaded_chunks.extend(chunks)
+
                         if len(st.session_state.uploaded_vectors) == 0:
                             st.session_state.uploaded_vectors = vectors
                         else:
-                            st.session_state.uploaded_vectors = np.vstack([st.session_state.uploaded_vectors, vectors])
+                            st.session_state.uploaded_vectors = np.vstack(
+                                [st.session_state.uploaded_vectors, vectors]
+                            )
+
                         st.session_state.processed_uploads[digest] = uploaded_file.name
                         added_files.append((uploaded_file.name, len(chunks)))
+
                     except Exception as file_exc:
                         upload_errors.append(f"{uploaded_file.name}: {file_exc}")
+
                 for name, count in added_files:
                     st.success(f"Added {name} · {count} searchable sections")
+
                 if skipped_files:
                     st.info("Already processed in this session: " + ", ".join(skipped_files))
+
                 for error in upload_errors:
                     st.error(f"Could not process this PDF: {error}")
+
         except Exception as exc:
             st.error(f"Document processing failed: {exc}")
 
     st.divider()
     st.markdown('<div class="side-heading">Workspace overview</div>', unsafe_allow_html=True)
-    st.markdown(f"<div class='side-note'><span class='status-dot'></span>{len(st.session_state.processed_uploads)} uploaded file(s) in this session</div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='side-note' style='margin-top:7px'>{len(st.session_state.uploaded_chunks)} searchable section(s) added</div>", unsafe_allow_html=True)
+
+    st.markdown(
+        f"<div class='side-note'><span class='status-dot'></span>"
+        f"{len(st.session_state.processed_uploads)} uploaded file(s) in this session</div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"<div class='side-note' style='margin-top:7px'>"
+        f"{len(st.session_state.uploaded_chunks)} searchable section(s) added</div>",
+        unsafe_allow_html=True,
+    )
+
     if st.session_state.processed_uploads:
         if st.button("Clear uploaded documents", use_container_width=True):
             st.session_state.uploaded_chunks = []
@@ -489,12 +546,15 @@ with st.sidebar:
 
     st.divider()
     st.markdown('<div class="side-heading">Connection</div>', unsafe_allow_html=True)
+
     problem = llm_config_problem()
+
     if problem:
         connection_detail = html.escape(problem)
         st.markdown(
             "<div class='connection-card is-warning'>"
-            "<div class='connection-label'><span class='connection-state'></span>Response service needs configuration</div>"
+            "<div class='connection-label'><span class='connection-state'></span>"
+            "Response service needs configuration</div>"
             f"<div class='connection-detail'>{connection_detail}</div>"
             "</div>",
             unsafe_allow_html=True,
@@ -502,17 +562,21 @@ with st.sidebar:
     else:
         st.markdown(
             "<div class='connection-card is-ready'>"
-            "<div class='connection-label'><span class='connection-state'></span>Response service is configured</div>"
+            "<div class='connection-label'><span class='connection-state'></span>"
+            "Response service is configured</div>"
             "<div class='connection-detail'>Your workspace is connected and ready to answer questions.</div>"
             "</div>",
             unsafe_allow_html=True,
         )
+
     ocr_enabled = os.getenv("OCR_ENABLED", "false").lower() in {"1", "true", "yes"}
+
     ocr_note = (
         "OCR is enabled for image-only pages when Tesseract and the selected language are installed."
         if ocr_enabled
         else "Image-only PDF pages are not processed with OCR. Enable OCR_ENABLED=true and install Tesseract to attempt OCR."
     )
+
     st.markdown(
         "<div class='side-note'>Uploaded documents remain available for this session only. "
         + html.escape(ocr_note)
@@ -520,23 +584,50 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
+# -----------------------------------------------------------------------------
 # Workspace metrics
+# -----------------------------------------------------------------------------
 col_a, col_b, col_c = st.columns(3)
-with col_a:
-    st.markdown(f'<div class="metric-card"><div class="metric-label">Uploaded files</div><div class="metric-value">{len(st.session_state.processed_uploads)}</div><div class="metric-note">Current session</div></div>', unsafe_allow_html=True)
-with col_b:
-    st.markdown(f'<div class="metric-card"><div class="metric-label">Searchable sections</div><div class="metric-value">{len(st.session_state.uploaded_chunks)}</div><div class="metric-note">Ready to retrieve</div></div>', unsafe_allow_html=True)
-with col_c:
-    st.markdown(f'<div class="metric-card"><div class="metric-label">Conversation</div><div class="metric-value">{sum(1 for m in st.session_state.messages if m["role"] == "user")}</div><div class="metric-note">Questions asked</div></div>', unsafe_allow_html=True)
 
-st.markdown('<div class="section-title">Document assistant</div><div class="section-subtitle">Search your knowledge base and get answers grounded in your documents.</div>', unsafe_allow_html=True)
+with col_a:
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">Uploaded files</div>'
+        f'<div class="metric-value">{len(st.session_state.processed_uploads)}</div>'
+        f'<div class="metric-note">Current session</div></div>',
+        unsafe_allow_html=True,
+    )
+
+with col_b:
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">Searchable sections</div>'
+        f'<div class="metric-value">{len(st.session_state.uploaded_chunks)}</div>'
+        f'<div class="metric-note">Ready to retrieve</div></div>',
+        unsafe_allow_html=True,
+    )
+
+with col_c:
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">Conversation</div>'
+        f'<div class="metric-value">{sum(1 for m in st.session_state.messages if m["role"] == "user")}</div>'
+        f'<div class="metric-note">Questions asked</div></div>',
+        unsafe_allow_html=True,
+    )
+
+st.markdown(
+    '<div class="section-title">Document assistant</div>'
+    '<div class="section-subtitle">Search your knowledge base and get answers grounded in your documents.</div>',
+    unsafe_allow_html=True,
+)
 
 if not st.session_state.messages:
     st.markdown(
         """
         <div class="panel" style="margin-bottom:18px">
           <div class="panel-title" style="font-size:15px;font-weight:800;margin-bottom:6px">Ready when you are</div>
-          <div class="panel-copy" style="font-size:13px;line-height:1.65">Add your PDF files from the left panel, then ask a question. Relevant answers are presented with source documents and page references.</div>
+          <div class="panel-copy" style="font-size:13px;line-height:1.65">
+            Add your PDF files from the left panel, then ask a question. Relevant answers
+            are presented with source documents and page references.
+          </div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -545,54 +636,89 @@ if not st.session_state.messages:
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+
         if message.get("status") == "abstained":
-            st.info("There is not enough supporting information in the retrieved passages to provide a reliable answer.")
+            st.info(
+                "There is not enough supporting information in the retrieved passages "
+                "to provide a reliable answer."
+            )
             if message.get("retrieved"):
                 with st.expander("Review retrieved passages"):
                     render_sources(message["retrieved"], heading="Retrieved passages")
+
         elif message.get("citations"):
             render_sources(message["citations"], heading="Sources")
+
         if message.get("error"):
             st.error(message["error"])
 
 question = st.chat_input("Ask anything about your documents...")
+
 if question:
     st.session_state.messages.append({"role": "user", "content": question})
+
     with st.chat_message("user"):
         st.markdown(question)
 
     with st.chat_message("assistant"):
         problem = llm_config_problem()
+
         if problem:
-            response = "The response service is not configured yet. Please review the Connection section in the sidebar."
+            response = (
+                "The response service is not configured yet. "
+                "Please review the Connection section in the sidebar."
+            )
             st.warning(problem)
             st.markdown(response)
-            st.session_state.messages.append({"role": "assistant", "content": response, "error": problem})
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": response,
+                "error": problem,
+            })
+
         else:
             try:
                 with st.spinner("Searching your documents…"):
                     base = get_base_retriever()
-                    combined = CombinedRetriever(base, st.session_state.uploaded_chunks, st.session_state.uploaded_vectors)
+
+                    combined = CombinedRetriever(
+                        base,
+                        st.session_state.uploaded_chunks,
+                        st.session_state.uploaded_vectors,
+                    )
+
                     signature = config_signature()
                     generator = st.session_state.generator
-                    if generator is None or st.session_state.generator_config_signature != signature:
+
+                    if (
+                        generator is None
+                        or st.session_state.generator_config_signature != signature
+                    ):
                         generator = make_answer_generator(combined)
                         st.session_state.generator = generator
                         st.session_state.generator_config_signature = signature
                     else:
                         generator.retriever = combined
+
                     result = generator.answer(question)
 
                 st.markdown(result.answer)
+
                 citations = result.citations if result.status == "answered" else []
                 retrieved = result.retrieved if result.status == "abstained" else []
+
                 if result.status == "answered":
                     render_sources(citations, heading="Sources")
                 else:
-                    st.info("There is not enough supporting information in the retrieved passages to provide a reliable answer.")
+                    st.info(
+                        "There is not enough supporting information in the retrieved "
+                        "passages to provide a reliable answer."
+                    )
                     if retrieved:
                         with st.expander("Review retrieved passages"):
                             render_sources(retrieved, heading="Retrieved passages")
+
                 st.session_state.messages.append({
                     "role": "assistant",
                     "content": result.answer,
@@ -600,7 +726,16 @@ if question:
                     "citations": citations,
                     "retrieved": retrieved,
                 })
+
             except Exception as exc:
-                response = "Something went wrong while preparing the response. Please check the workspace configuration and dependencies."
+                response = (
+                    "Something went wrong while preparing the response. "
+                    "Please check the workspace configuration and dependencies."
+                )
                 st.error(f"{response}\n\nDetails: {exc}")
-                st.session_state.messages.append({"role": "assistant", "content": response, "error": str(exc)})
+
+                st.session_state.messages.append({
+                    "role": "assistant",
+                    "content": response,
+                    "error": str(exc),
+                })
