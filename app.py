@@ -18,14 +18,19 @@ FAISS_ROOT = ROOT / "faiss.index"
 FAISS_LEGACY_DIR = ROOT / "team_components" / "member3"
 FAISS_LEGACY_PATH = FAISS_LEGACY_DIR / "faiss.index"
 
-if FAISS_ROOT.is_file() and not FAISS_LEGACY_PATH.exists():
+if FAISS_ROOT.is_file():
     FAISS_LEGACY_DIR.mkdir(parents=True, exist_ok=True)
 
-    try:
-        FAISS_LEGACY_PATH.symlink_to(FAISS_ROOT)
-    except (OSError, NotImplementedError):
-        shutil.copy2(FAISS_ROOT, FAISS_LEGACY_PATH)
+    same_file = (
+        FAISS_LEGACY_PATH.exists()
+        and FAISS_LEGACY_PATH.resolve() == FAISS_ROOT.resolve()
+    )
 
+    if not same_file and not FAISS_LEGACY_PATH.exists():
+        try:
+            FAISS_LEGACY_PATH.symlink_to(FAISS_ROOT)
+        except (OSError, NotImplementedError):
+            shutil.copy2(FAISS_ROOT, FAISS_LEGACY_PATH)
 try:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env", override=False)
